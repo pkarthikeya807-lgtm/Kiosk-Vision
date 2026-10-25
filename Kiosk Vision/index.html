@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AURA - Inclusive & Accessible Restaurant Kiosk</title>
+  <meta name="description"
+    content="Fully accessible smart restaurant ordering kiosk designed for Blind (Voice-driven), Deaf (Visual/Keyboard), and Amputee (Head-Gesture) users. WCAG 2.1 AAA Compliant.">
+
+  <!-- Google Fonts: Inter & Outfit for maximum legibility -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@600;700;800;900&family=Space+Mono:wght@700&display=swap"
+    rel="stylesheet">
+
+  <!-- External Stylesheet -->
+  <link rel="stylesheet" href="styles.css">
+
+  <!-- MediaPipe Face Mesh & Camera Utils for Head Gesture Tracking in Browser -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+</head>
+
+<body class="mode-standard" data-theme="dark">
+
+  <!-- =========================================================================
+       ACCESSIBILITY SKIP LINK & ARIA LIVE REGIONS
+       ========================================================================= -->
+  <a href="#main-menu" class="skip-link">Skip to Main Menu (Press Enter)</a>
+
+  <!-- ARIA Polite Live Region for general status announcements -->
+  <div id="aria-polite-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- ARIA Assertive Live Region for high-priority alerts -->
+  <div id="aria-assertive-announcer" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+
+  <!-- =========================================================================
+       DEAF / VISUAL MODE: CLOSED-CAPTION FLOATING BANNER & TOAST NOTIFIER
+       ========================================================================= -->
+  <div id="visual-caption-bar" class="visual-caption-bar" role="status" aria-label="Visual audio captions">
+    <div class="caption-icon" aria-hidden="true">💬</div>
+    <div class="caption-content">
+      <span class="caption-label">AUDIO CAPTION:</span>
+      <span id="caption-text" class="caption-text">Welcome to AURA Accessible Kiosk. Select an Accessibility Mode or
+        browse the menu below.</span>
+    </div>
+    <div id="sound-indicator" class="sound-indicator" title="Audio Activity Indicator" aria-hidden="true">
+      <span class="bar"></span><span class="bar"></span><span class="bar"></span>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- =========================================================================
+       APPLICATION HEADER & ACCESSIBILITY MODE SELECTOR
+       ========================================================================= -->
+  <header class="app-header" role="banner">
+    <div class="header-inner container">
+      <div class="brand-group">
+        <div class="brand-logo" aria-hidden="true">🍴</div>
+        <div>
+          <h1 class="brand-title">Food Timer</h1>
+          <p class="brand-subtitle">Universal Accessible Dining Partner</p>
+        </div>
+      </div>
+
+      <!-- Mode Selector Bar (High visibility, distinct high-contrast buttons) -->
+      <nav class="mode-selector-nav" aria-label="Accessibility Mode Selector">
+        <span class="mode-selector-title"><span class="key-hint" aria-hidden="true">[M]</span> Modes:</span>
+        <div class="mode-buttons-group" role="radiogroup" aria-label="Choose accessibility interaction mode">
+          <button id="btn-mode-standard" class="mode-btn active" role="radio" aria-checked="true" data-mode="standard"
+            title="Standard Mode: Mouse, Touch and Keyboard">
+            <span class="mode-icon" aria-hidden="true">🔘</span>
+            <span class="mode-text">Standard</span>
+            <span class="mode-key-badge" aria-hidden="true">[0]</span>
+          </button>
+
+          <button id="btn-mode-blind" class="mode-btn" role="radio" aria-checked="false" data-mode="blind"
+            title="Blind Mode: Voice recognition STT, Text-to-speech narration, Sound cues">
+            <span class="mode-icon" aria-hidden="true">🎙️</span>
+            <span class="mode-text">Blind (Voice)</span>
+            <span class="mode-key-badge" aria-hidden="true">[B]</span>
+          </button>
+
+          <button id="btn-mode-deaf" class="mode-btn" role="radio" aria-checked="false" data-mode="deaf"
+            title="Deaf Mode: High contrast, visual captions, number hotkeys 1-9">
+            <span class="mode-icon" aria-hidden="true">👁️</span>
+            <span class="mode-text">Deaf (Visual)</span>
+            <span class="mode-key-badge" aria-hidden="true">[D]</span>
+          </button>
+
+          <button id="btn-mode-amputee" class="mode-btn" role="radio" aria-checked="false" data-mode="amputee"
+            title="Amputee Mode: Camera head-gesture tracking and dwell-click">
+            <span class="mode-icon" aria-hidden="true">📷</span>
+            <span class="mode-text">Amputee (Gestures)</span>
+            <span class="mode-key-badge" aria-hidden="true">[A]</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Quick Action Controls (Cart trigger, Speech Status, Contrast toggle) -->
+      <div class="header-actions">
+        <button id="btn-voice-toggle" class="header-icon-btn voice-mic-btn"
+          aria-label="Toggle Voice Listening (Shortcut V)" title="Toggle Microphone Voice Recognition [V]">
+          <span class="mic-icon" aria-hidden="true">🎤</span>
+          <span class="mic-status-pulse" aria-hidden="true"></span>
+        </button>
+
+        <button id="btn-sound-cue-toggle" class="header-icon-btn" aria-label="Toggle Sound Cues (Shortcut S)"
+          title="Audio Cues On/Off [S]">
+          <span id="sound-icon" aria-hidden="true">🔊</span>
+        </button>
+
+        <button id="btn-open-cart-header" class="header-cart-btn dwell-target" aria-label="View Shopping Cart, 0 items"
+          data-action="open-cart">
+          <span class="cart-label">Cart</span>
+          <span id="cart-badge-count" class="cart-badge">0</span>
+          <span class="key-hint-tag" aria-hidden="true">[C]</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       ACTIVE MODE HUD / STATUS BANNER
+       ========================================================================= -->
+  <aside id="mode-status-hud" class="mode-status-hud" aria-label="Active Interaction Mode Info">
+    <div class="container hud-container">
+      <div class="hud-info">
+        <span id="hud-mode-icon" class="hud-icon" aria-hidden="true">🔘</span>
+        <div>
+          <strong id="hud-mode-title" class="hud-title">Standard Interaction Mode Active</strong>
+          <p id="hud-mode-desc" class="hud-desc">Use mouse, touch, or keyboard to navigate. Select a mode above for
+            voice or head-gesture assistance.</p>
+        </div>
+      </div>
+
+      <!-- Quick Helper Hotkeys / Voice Commands Prompt -->
+      <div class="hud-help-tags" id="hud-help-tags">
+        <span class="help-tag" title="Key 1 through 9 for instant food item add"><kbd>1-9</kbd> Quick Select</span>
+        <span class="help-tag" title="Key C to view and edit cart"><kbd>C</kbd> Cart</span>
+        <span class="help-tag" title="Key Enter to confirm active selection"><kbd>Enter</kbd> Confirm</span>
+        <span class="help-tag" title="Key H to read voice help commands"><kbd>H</kbd> Help</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- =========================================================================
+       MAIN CONTENT CONTAINER
+       ========================================================================= -->
+  <main id="main-menu" class="main-content container" role="main">
+
+    <!-- Category Filter Navigation -->
+    <section class="category-nav-section" aria-label="Food Menu Categories">
+      <div class="category-pills-list" role="tablist">
+        <button class="category-pill active dwell-target" role="tab" aria-selected="true" data-category="All"
+          id="tab-all" tabindex="0">
+          <span>All Items</span>
+        </button>
+        <button class="category-pill dwell-target" role="tab" aria-selected="false" data-category="Appetizers"
+          id="tab-appetizers" tabindex="0">
+          <span>Starters</span>
+          <span class="pill-count">[1-3]</span>
+        </button>
+        <button class="category-pill dwell-target" role="tab" aria-selected="false" data-category="Mains" id="tab-mains"
+          tabindex="0">
+          <span>Main Dishes</span>
+          <span class="pill-count">[4-6]</span>
+        </button>
+        <button class="category-pill dwell-target" role="tab" aria-selected="false" data-category="Drinks"
+          id="tab-drinks" tabindex="0">
+          <span>Soft Drinks</span>
+          <span class="pill-count">[7-8]</span>
+        </button>
+        <button class="category-pill dwell-target" role="tab" aria-selected="false" data-category="Desserts"
+          id="tab-desserts" tabindex="0">
+          <span>Desserts</span>
+          <span class="pill-count">[9]</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Menu Items Grid -->
+    <section class="menu-catalog-section" aria-labelledby="menu-heading">
+      <div class="section-header-bar">
+        <h2 id="menu-heading" class="section-title">Menu</h2>
+        <span class="section-subtitle">Press number keys or say <q>"Add [Item]"</q></span>
+      </div>
+
+      <!-- Live Loading Skeleton / Items Container -->
+      <div id="menu-grid" class="menu-grid" role="region" aria-label="Menu Items List">
+        <!-- Injected via JavaScript -->
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================================
+       SHOPPING CART SLIDE-OUT MODAL / SIDEBAR
+       ========================================================================= -->
+  <div id="cart-modal-backdrop" class="modal-backdrop" aria-hidden="true"></div>
+  <aside id="cart-drawer" class="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="cart-drawer-heading"
+    aria-hidden="true">
+    <div class="cart-drawer-header">
+      <div class="drawer-title-group">
+        <span class="drawer-icon" aria-hidden="true">🛒</span>
+        <h2 id="cart-drawer-heading" class="drawer-title">Your cart</h2>
+      </div>
+      <button id="btn-close-cart" class="btn-close-modal dwell-target" aria-label="Close Shopping Cart (Press Escape)"
+        data-action="close-cart">
+        <span aria-hidden="true">✕</span>
+      </button>
+    </div>
+
+    <!-- Item List -->
+    <div id="cart-items-container" class="cart-items-container" role="region" aria-label="Items in your cart">
+      <!-- Injected via JS -->
+      <div class="empty-cart-state">
+        <span class="empty-icon" aria-hidden="true">🍲</span>
+        <p class="empty-text">Your cart is currently empty.</p>
+        <p class="empty-subtext">Add items from the menu using number keys, voice commands, or head dwell clicks.</p>
+      </div>
+    </div>
+
+    <!-- Cart Footer & Price Breakdown -->
+    <div class="cart-drawer-footer">
+      <div class="price-summary-box">
+        <div class="price-row">
+          <span>Subtotal:</span>
+          <strong id="cart-subtotal-val">$0.00</strong>
+        </div>
+        <div class="price-row">
+          <span>Sales Tax (8.25%):</span>
+          <strong id="cart-tax-val">$0.00</strong>
+        </div>
+        <div class="price-row total-row">
+          <span>Total:</span>
+          <strong id="cart-total-val" class="highlight-price">$0.00</strong>
+        </div>
+      </div>
+
+      <!-- Checkout Actions -->
+      <div class="cart-actions-group">
+        <button id="btn-clear-cart" class="btn-secondary dwell-target" data-action="clear-cart"
+          aria-label="Clear all items from cart">
+          <span>Clear Cart</span>
+        </button>
+        <button id="btn-proceed-checkout" class="btn-primary btn-checkout dwell-target" data-action="proceed-checkout"
+          aria-label="Proceed to payment checkout (Press Enter)">
+          <span>Proceed to Checkout</span>
+          <span class="key-hint-tag" aria-hidden="true">[Enter]</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- =========================================================================
+       PAYMENT GATEWAY SIMULATOR MODAL
+       ========================================================================= -->
+  <div id="payment-modal-backdrop" class="modal-backdrop" aria-hidden="true"></div>
+  <div id="payment-modal" class="app-modal payment-modal" role="dialog" aria-modal="true"
+    aria-labelledby="payment-modal-heading" aria-hidden="true">
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <span class="modal-icon" aria-hidden="true">💳</span>
+        <h2 id="payment-modal-heading" class="modal-title">Payment Page</h2>
+      </div>
+      <button id="btn-close-payment" class="btn-close-modal dwell-target"
+        aria-label="Cancel and Close Payment (Press Escape)" data-action="close-payment">
+        <span aria-hidden="true">✕</span>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <!-- Order Amount Callout -->
+      <div class="payment-amount-banner">
+        <span>Amount Due:</span>
+        <strong id="payment-due-amount" class="due-val">$0.00</strong>
+      </div>
+
+      <!-- Payment Methods Grid -->
+      <div class="payment-methods-grid" role="radiogroup" aria-label="Select Payment Method">
+        <button class="pay-method-card active dwell-target" role="radio" aria-checked="true" data-pay="card"
+          tabindex="0">
+          <span class="pay-icon" aria-hidden="true">💳</span>
+          <strong>Card</strong>
+        </button>
+
+        <button class="pay-method-card dwell-target" role="radio" aria-checked="false" data-pay="qr" tabindex="0">
+          <span class="pay-icon" aria-hidden="true">📱</span>
+          <strong>QR Code</strong>
+        </button>
+
+        <button class="pay-method-card dwell-target" role="radio" aria-checked="false" data-pay="voice" tabindex="0">
+          <span class="pay-icon" aria-hidden="true">🎙️</span>
+          <strong>Voice Auth</strong>
+        </button>
+      </div>
+
+      <!-- Simulated PIN / Tap Pad -->
+      <div class="simulated-pin-box">
+        <label for="pin-display" class="pin-label">Quick PIN:</label>
+        <div id="pin-display" class="pin-display" aria-live="polite">* * * *</div>
+        <div class="pin-keypad" role="group" aria-label="PIN Keypad">
+          <button class="pin-key dwell-target" data-key="1">1</button>
+          <button class="pin-key dwell-target" data-key="2">2</button>
+          <button class="pin-key dwell-target" data-key="3">3</button>
+          <button class="pin-key dwell-target" data-key="4">4</button>
+          <button class="pin-key dwell-target" data-key="5">5</button>
+          <button class="pin-key dwell-target" data-key="6">6</button>
+          <button class="pin-key dwell-target" data-key="7">7</button>
+          <button class="pin-key dwell-target" data-key="8">8</button>
+          <button class="pin-key dwell-target" data-key="9">9</button>
+          <button class="pin-key pin-clear dwell-target" data-key="clear" aria-label="Clear PIN">C</button>
+          <button class="pin-key dwell-target" data-key="0">0</button>
+          <button class="pin-key pin-back dwell-target" data-key="back" aria-label="Backspace">⌫</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button id="btn-cancel-payment" class="btn-secondary dwell-target" data-action="close-payment">Cancel</button>
+      <button id="btn-confirm-payment" class="btn-primary btn-confirm-pay dwell-target" data-action="execute-payment"
+        aria-label="Authorize and Complete Payment">
+        <span class="btn-spinner hidden" id="pay-spinner" aria-hidden="true"></span>
+        <span id="pay-btn-label">Complete Payment ($0.00)</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       LIVE ORDER TRACKER MODAL
+       ========================================================================= -->
+  <div id="tracker-modal-backdrop" class="modal-backdrop" aria-hidden="true"></div>
+  <div id="tracker-modal" class="app-modal tracker-modal" role="dialog" aria-modal="true"
+    aria-labelledby="tracker-heading" aria-hidden="true">
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <span class="modal-icon" aria-hidden="true">🎉</span>
+        <h2 id="tracker-heading" class="modal-title">Order Status & Live Kitchen Tracker</h2>
+      </div>
+      <button id="btn-close-tracker" class="btn-close-modal dwell-target"
+        aria-label="Close Order Tracker (Press Escape)" data-action="close-tracker">
+        <span aria-hidden="true">✕</span>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <!-- Flash Alert for Deaf Users -->
+      <div id="order-flash-banner" class="order-flash-banner hidden" role="alert">
+        <span class="flash-icon" aria-hidden="true">🔔</span>
+        <strong>ORDER READY FOR PICKUP! PLEASE PROCEED TO COUNTER #1</strong>
+      </div>
+
+      <!-- Order Info Header -->
+      <div class="order-badge-row">
+        <div>
+          <span class="order-num-label">Order Number:</span>
+          <strong id="tracker-order-id" class="order-num-val">#--------</strong>
+        </div>
+        <div>
+          <span class="order-num-label">Estimated Time:</span>
+          <strong id="tracker-order-eta" class="order-eta-val">~10-12 mins</strong>
+        </div>
+      </div>
+
+      <!-- Step Timeline -->
+      <div class="tracker-steps" role="list" aria-label="Order preparation progress">
+        <div class="step-item step-completed" id="step-1" role="listitem">
+          <div class="step-circle" aria-hidden="true">✓</div>
+          <div class="step-info">
+            <strong>1. Order Received</strong>
+          </div>
+        </div>
+        <div class="step-item step-active" id="step-2" role="listitem">
+          <div class="step-circle" aria-hidden="true">🔥</div>
+          <div class="step-info">
+            <strong>2. Kitchen Preparing</strong>
+          </div>
+        </div>
+        <div class="step-item" id="step-3" role="listitem">
+          <div class="step-circle" aria-hidden="true">🍽️</div>
+          <div class="step-info">
+            <strong>3. Plating & Quality Check</strong>
+          </div>
+        </div>
+        <div class="step-item" id="step-4" role="listitem">
+          <div class="step-circle" aria-hidden="true">✨</div>
+          <div class="step-info">
+            <strong>4. Ready for Pickup / Delivery</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ordered Items Mini List -->
+      <div class="tracker-items-box">
+        <h4>Items Ordered:</h4>
+        <ul id="tracker-items-list" class="tracker-items-list">
+          <!-- Injected via JS -->
+        </ul>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button id="btn-start-new-order" class="btn-primary dwell-target" data-action="new-order">Start New Order</button>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       VOICE COMMAND HELP MODAL (BLIND MODE)
+       ========================================================================= -->
+  <div id="help-modal-backdrop" class="modal-backdrop" aria-hidden="true"></div>
+  <div id="help-modal" class="app-modal help-modal" role="dialog" aria-modal="true" aria-labelledby="help-modal-heading"
+    aria-hidden="true">
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <span class="modal-icon" aria-hidden="true">🎙️</span>
+        <h2 id="help-modal-heading" class="modal-title">Voice & Keyboard Commands Guide</h2>
+      </div>
+      <button id="btn-close-help" class="btn-close-modal dwell-target" aria-label="Close Help Guide"
+        data-action="close-help">
+        <span aria-hidden="true">✕</span>
+        <span class="key-hint-tag" aria-hidden="true">[Esc]</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="help-sections-grid">
+        <div class="help-col">
+          <h3>🎙️ Voice Commands (Blind Mode)</h3>
+          <ul class="help-list">
+            <li><q>"Add [number]"</q> &mdash; e.g. <q>"Add 1"</q> to add Truffle Fries</li>
+            <li><q>"Add [item name]"</q> &mdash; e.g. <q>"Add Burger"</q></li>
+            <li><q>"Read menu"</q> or <q>"Show mains"</q> &mdash; Lists dishes</li>
+            <li><q>"Open cart"</q> or <q>"Read cart"</q> &mdash; Checks current total</li>
+            <li><q>"Checkout"</q> or <q>"Pay"</q> &mdash; Opens payment</li>
+            <li><q>"Confirm order"</q> &mdash; Finalizes purchase</li>
+            <li><q>"Deaf mode"</q>, <q>"Amputee mode"</q>, <q>"Standard mode"</q></li>
+          </ul>
+        </div>
+        <div class="help-col">
+          <h3>👁️ Keyboard Hotkeys (Deaf Mode)</h3>
+          <ul class="help-list">
+            <li><kbd>1</kbd> &ndash; <kbd>9</kbd> &mdash; Add corresponding numbered item</li>
+            <li><kbd>C</kbd> &mdash; Open / Close Shopping Cart</li>
+            <li><kbd>Enter</kbd> &mdash; Confirm current step / Checkout</li>
+            <li><kbd>Escape</kbd> &mdash; Close any active modal dialog</li>
+            <li><kbd>B</kbd>, <kbd>D</kbd>, <kbd>A</kbd>, <kbd>0</kbd> &mdash; Switch Accessibility Modes</li>
+            <li><kbd>V</kbd> &mdash; Toggle Voice Recognition</li>
+            <li><kbd>S</kbd> &mdash; Toggle Audio Cues</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button id="btn-ok-help" class="btn-primary dwell-target" data-action="close-help">Got it (Close Help)</button>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       AMPUTEE MODE: HEAD GESTURE CAMERA HUD & DWELL-CLICK SYSTEM
+       ========================================================================= -->
+  <aside id="amputee-camera-hud" class="amputee-camera-hud hidden" aria-label="Head Gesture Tracking Camera Preview">
+    <div class="camera-hud-header">
+      <span class="hud-dot pulsing" aria-hidden="true"></span>
+      <span class="hud-label">HEAD GESTURE TRACKER</span>
+      <button id="btn-minimize-cam" class="btn-min-cam" aria-label="Toggle camera overlay size">↕</button>
+    </div>
+
+    <!-- Hidden webcam feed element -->
+    <video id="webcam-video" class="webcam-video" playsinline muted autoplay></video>
+
+    <!-- Canvas overlay rendering face landmarks and head direction vectors -->
+    <canvas id="face-mesh-canvas" class="face-mesh-canvas"></canvas>
+
+    <!-- Directional Guide Indicators -->
+    <div class="gesture-indicator-overlay">
+      <div id="gesture-arrow-up" class="g-arrow g-up" title="Tilt Up: Scroll Up">▲ Scroll Up</div>
+      <div class="g-row-center">
+        <div id="gesture-arrow-left" class="g-arrow g-left" title="Turn Left: Move Focus Left">◀ Focus Left</div>
+        <div id="gesture-center-target" class="g-center-dot" title="Head Centered">●</div>
+        <div id="gesture-arrow-right" class="g-arrow g-right" title="Turn Right: Move Focus Right">Focus Right ▶</div>
+      </div>
+      <div id="gesture-arrow-down" class="g-arrow g-down" title="Tilt Down: Scroll Down">▼ Scroll Down</div>
+    </div>
+
+    <div class="dwell-hud-status">
+      <span>Dwell Time: <strong>1.5s</strong></span>
+      <span id="dwell-target-name">Target: None</span>
+    </div>
+  </aside>
+
+  <!-- Floating Dwell Cursor Ring (Follows and highlights focused elements) -->
+  <div id="dwell-cursor-ring" class="dwell-cursor-ring hidden" aria-hidden="true">
+    <svg class="dwell-svg" viewBox="0 0 60 60">
+      <circle class="dwell-bg-circle" cx="30" cy="30" r="26"></circle>
+      <circle id="dwell-progress-circle" class="dwell-progress-circle" cx="30" cy="30" r="26"></circle>
+    </svg>
+    <span class="dwell-cursor-center-dot"></span>
+  </div>
+
+  <!-- Application Logic Script -->
+  <script src="app.js"></script>
+</body>
+
+</html>
